@@ -62,6 +62,14 @@
   .meta { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
   .empty { padding: 28px 14px; color: var(--muted); text-align: center; }
 
+  .manage { margin-top: 14px; color: var(--muted); font-size: 13px; }
+  .manage .mrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .manage .chip button.x { border: none; background: none; padding: 0 0 0 6px; color: var(--muted); cursor: pointer; }
+  .addf { display: flex; flex-wrap: wrap; gap: 8px; }
+  .addf input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+  .addf input[name="n"] { width: 200px; }
+  .addf input[name="u"] { flex: 1; min-width: 260px; }
+  button.copy { margin-top: 10px; }
   details.src { margin-top: 18px; color: var(--muted); font-size: 13px; }
   details.src summary { cursor: pointer; }
   details.src table { border-collapse: collapse; margin-top: 8px; width: 100%; }
@@ -87,6 +95,7 @@
   <div class="kw" id="kw"></div>
   <nav class="tabs" id="tabs"></nav>
   <ul class="list" id="list"><li class="empty">Cargando...</li></ul>
+  <div class="manage" id="manage"></div>
   <details class="src" id="src"></details>
 </main>
 
@@ -95,6 +104,7 @@ const PANELS = [
   ['nacionales', 'Nacionales'],
   ['bonaerenses', 'Bonaerenses'],
   ['platenses', 'Platenses'],
+  ['nuevedejulio', 'Nueve de Julio'],
   ['economia', 'Economía'],
   ['sociedad', 'Sociedad'],
 ];
@@ -199,7 +209,7 @@ function filtered(key) {
 function renderNews() {
   $('tabs').innerHTML = PANELS.map(([k, name]) =>
     `<button class="tab ${k === active ? 'on' : ''}" data-k="${k}">${name}<span>${news ? filtered(k).length : ''}</span></button>`).join('');
-  $('tabs').querySelectorAll('.tab').forEach((b) => b.onclick = () => { active = b.dataset.k; renderNews(); });
+  $('tabs').querySelectorAll('.tab').forEach((b) => b.onclick = () => { active = b.dataset.k; renderNews(); renderManage(); });
   const items = filtered(active);
   $('list').innerHTML = items.length
     ? items.map((i) => `<li><a href="${esc(safeUrl(i.u))}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><span class="meta">${esc(i.s)}${i.d ? ' · ' + ago(i.d) : ''}</span></li>`).join('')
@@ -209,13 +219,42 @@ function renderStatus() {
   const el = $('src');
   if (!news) { el.innerHTML = ''; return; }
   const bad = news.status.filter((s) => !s.ok);
-  const fb = news.status.filter((s) => s.ok && s.nota);
+  const fb = news.status.filter((s) => s.ok && s.via === 'google');
   const merr = (market && market.errores) || [];
   el.innerHTML = `<summary>Estado de fuentes: ${bad.length} sin datos, ${fb.length} con respaldo${merr.length ? ', ' + merr.length + ' error(es) de mercado' : ''}</summary>` +
     '<table><tr><th>Panel</th><th>Medio</th><th>Titulares</th><th>Detalle</th></tr>' +
-    news.status.map((s) => `<tr><td>${esc(s.panel)}</td><td>${esc(s.medio)}</td><td>${s.n}</td><td class="${s.ok ? '' : 'bad'}">${esc(s.error || s.nota || (s.via === 'google' ? 'Google News' : 'RSS propio'))}</td></tr>`).join('') +
+    news.status.map((s) => `<tr><td>${esc(s.panel)}</td><td>${esc(s.medio)}</td><td>${s.n}</td><td class="${s.ok ? '' : 'bad'}">${esc(s.detalle)}</td></tr>`).join('') +
     merr.map((e) => `<tr><td>mercado</td><td colspan="2"></td><td class="bad">${esc(e)}</td></tr>`).join('') +
-    '</table>';
+    '</table><button class="copy" id="copystatus">Copiar estado</button>';
+  $('copystatus').onclick = async (ev) => {
+    const txt = news.status.map((s) => [s.panel, s.medio, s.n, s.detalle].join(' | ')).concat(merr.map((e) => 'mercado | ' + e)).join('\n');
+    try { await navigator.clipboard.writeText(txt); ev.target.textContent = 'Copiado'; }
+    catch { ev.target.textContent = 'No se pudo copiar'; }
+  };
+}
+
+/* ---------- Medios agregados (se guardan en este navegador) ---------- */
+function loadExtras() { try { return JSON.parse(localStorage.getItem('extras') || '{}'); } catch { return {}; } }
+function saveExtras() { try { localStorage.setItem('extras', JSON.stringify(extras)); } catch {} }
+let extras = loadExtras();
+function renderManage() {
+  const list = extras[active] || [];
+  $('manage').innerHTML =
+    '<div class="mrow"><span>Medios agregados por vos en esta pestaña:</span>' +
+    (list.length ? list.map((m, i) => `<span class="chip">${esc(m.name)}<button class="x" data-i="${i}" title="Quitar">x</button></span>`).join('') : '<span>ninguno</span>') +
+    '</div><form class="addf" id="addf"><input name="n" placeholder="Nombre del medio" maxlength="40" required>' +
+    '<input name="u" type="url" placeholder="https://sitio.com (o link del RSS)" required><button class="primary" type="submit">Agregar y actualizar</button></form>';
+  $('manage').querySelectorAll('.x').forEach((b) => b.onclick = () => {
+    extras[active].splice(Number(b.dataset.i), 1); saveExtras(); load();
+  });
+  $('addf').onsubmit = (ev) => {
+    ev.preventDefault();
+    const f = ev.target;
+    const name = f.n.value.trim(), url = f.u.value.trim();
+    if (!/^https?:\/\//i.test(url)) return;
+    extras[active] = (extras[active] || []).filter((m) => m.url !== url).concat([{ name, url }]).slice(-10);
+    saveExtras(); load();
+  };
 }
 
 /* ---------- Carga ---------- */
@@ -223,12 +262,12 @@ async function load() {
   const btn = $('refresh');
   btn.disabled = true; btn.textContent = 'Actualizando...';
   const [n, m] = await Promise.allSettled([
-    fetch('/api/noticias').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    fetch('/api/noticias', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ extras }) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
     fetch('/api/mercado').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
   ]);
   if (n.status === 'fulfilled') news = n.value;
   if (m.status === 'fulfilled') market = m.value;
-  renderMarket(); renderKeywords(); renderNews(); renderStatus();
+  renderMarket(); renderKeywords(); renderNews(); renderManage(); renderStatus();
   const ok = n.status === 'fulfilled';
   $('stamp').textContent = ok ? 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Error al actualizar';
   btn.disabled = false; btn.textContent = 'Actualizar';
@@ -239,7 +278,7 @@ $('theme').onclick = () => {
   const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   r.dataset.theme = dark ? 'light' : 'dark';
 };
-renderNews();
+renderNews(); renderManage();
 load(); // una carga inicial al abrir; después, solo con el botón
 </script>
 </body>
