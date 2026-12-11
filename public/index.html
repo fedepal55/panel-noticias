@@ -96,7 +96,6 @@
 </header>
 
 <main class="wrap">
-  <div class="kw" id="kw"></div>
   <nav class="tabs" id="tabs"></nav>
   <div class="manage" id="manage"></div>
   <ul class="list" id="list"><li class="empty">Cargando...</li></ul>
@@ -294,7 +293,7 @@ async function load() {
   if (n.status === 'fulfilled') news = n.value;
   if (m.status === 'fulfilled') market = m.value;
   pages = {};
-  renderMarket(); renderKeywords(); renderNews(); renderManage(); renderStatus();
+  renderMarket(); renderNews(); renderManage(); renderStatus();
   const ok = n.status === 'fulfilled';
   $('stamp').textContent = ok ? 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Error al actualizar';
   btn.disabled = false; btn.textContent = 'Actualizar';
