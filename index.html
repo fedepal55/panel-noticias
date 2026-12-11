@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de noticias</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --text: #16191d; --muted: #6a7380;
+    --line: #e2e5ea; --accent: #1f5fbf; --accent-bg: #e8f0fc; --up: #0d7a43; --down: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101215; --surface: #181b20; --text: #e8eaed; --muted: #8b94a1;
+      --line: #272b32; --accent: #6ea2f0; --accent-bg: #1c2a40; --up: #4cc38a; --down: #f2766d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #101215; --surface: #181b20; --text: #e8eaed; --muted: #8b94a1;
+    --line: #272b32; --accent: #6ea2f0; --accent-bg: #1c2a40; --up: #4cc38a; --down: #f2766d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 20px 40px; }
+
+  header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; gap: 16px; padding: 10px 0; }
+  .bar h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: -.01em; }
+  .spacer { flex: 1; }
+  .stamp { color: var(--muted); font-size: 13px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 7px 14px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .6; cursor: default; }
+  button.icon { padding: 7px 10px; }
+
+  .market { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 12px; }
+  .tile { flex: 0 0 auto; min-width: 118px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .tile .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .s { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tile .s.up { color: var(--up); } .tile .s.down { color: var(--down); } .tile .s.warn { color: var(--down); }
+  .sep { flex: 0 0 1px; background: var(--line); margin: 4px 4px; }
+
+  .kw { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 16px 0 4px; }
+  .kw .lbl { color: var(--muted); font-size: 13px; margin-right: 4px; }
+  .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .chip b { color: var(--muted); font-weight: 500; margin-left: 4px; }
+  .chip.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .clear { border: none; background: none; color: var(--accent); padding: 3px 6px; font-size: 13px; }
+
+  nav.tabs { display: flex; gap: 4px; margin: 14px 0 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tab { border: none; border-radius: 8px 8px 0 0; background: none; padding: 9px 14px; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent; }
+  .tab.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+  .tab span { font-size: 12px; margin-left: 4px; color: var(--muted); }
+
+  ul.list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-top: none; border-radius: 0 0 10px 10px; }
+  ul.list li { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  ul.list li:last-child { border-bottom: none; }
+  ul.list a { color: var(--text); text-decoration: none; font-weight: 500; }
+  ul.list a:hover { color: var(--accent); text-decoration: underline; }
+  ul.list a:visited { color: var(--muted); }
+  .meta { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .empty { padding: 28px 14px; color: var(--muted); text-align: center; }
+
+  details.src { margin-top: 18px; color: var(--muted); font-size: 13px; }
+  details.src summary { cursor: pointer; }
+  details.src table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+  details.src td, details.src th { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
+  .bad { color: var(--down); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <h1>Panel de noticias</h1>
+      <span class="spacer"></span>
+      <span class="stamp" id="stamp">Sin datos</span>
+      <button class="primary" id="refresh">Actualizar</button>
+      <button class="icon" id="theme" title="Cambiar tema">Tema</button>
+    </div>
+    <div class="market" id="market"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="kw" id="kw"></div>
+  <nav class="tabs" id="tabs"></nav>
+  <ul class="list" id="list"><li class="empty">Cargando...</li></ul>
+  <details class="src" id="src"></details>
+</main>
+
+<script>
+const PANELS = [
+  ['nacionales', 'Nacionales'],
+  ['bonaerenses', 'Bonaerenses'],
+  ['platenses', 'Platenses'],
+  ['economia', 'Economía'],
+  ['sociedad', 'Sociedad'],
+];
+let news = null, market = null, active = 'nacionales', kwFilter = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : '#');
+const nf = (n, d = 2) => (n == null ? '-' : Number(n).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+function ago(ts) {
+  if (!ts) return '';
+  const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (m < 1) return 'ahora';
+  if (m < 60) return 'hace ' + m + ' min';
+  const h = Math.round(m / 60);
+  if (h < 24) return 'hace ' + h + ' h';
+  return 'hace ' + Math.round(h / 24) + ' d';
+}
+
+/* ---------- Mercado ---------- */
+function renderMarket() {
+  const el = $('market');
+  if (!market) { el.innerHTML = ''; return; }
+  const t = (l, v, s = '', cls = '') => `<div class="tile"><div class="l">${esc(l)}</div><div class="v">${v}</div><div class="s ${cls}">${s}</div></div>`;
+  let html = market.dolares.map((d) =>
+    t('Dólar ' + d.nombre, nf(d.venta, d.venta < 100 ? 2 : 0), d.compra != null ? 'compra ' + nf(d.compra, d.compra < 100 ? 2 : 0) : '')
+  ).join('');
+  html += '<div class="sep"></div>';
+  const m = market.merval;
+  if (m) {
+    const stale = m.ts && Date.now() - m.ts > 5 * 24 * 3600 * 1000;
+    const v = m.var;
+    html += t('Merval', nf(m.valor, 0),
+      stale ? 'desactualizado (' + new Date(m.ts).toLocaleDateString('es-AR') + ')' : (v == null ? '' : (v >= 0 ? '+' : '') + nf(v) + '%'),
+      stale ? 'warn' : v >= 0 ? 'up' : 'down');
+  } else html += t('Merval', '-', 'no disponible', 'warn');
+  const r = market.riesgo;
+  html += r ? t('Riesgo país', nf(r.valor, 0), esc(r.fecha || '')) : t('Riesgo país', '-', 'no disponible', 'warn');
+  if (!market.dolares.length) html = '<div class="tile"><div class="l">Mercado</div><div class="v">-</div><div class="s warn">no disponible</div></div>' + html;
+  el.innerHTML = html;
+}
+
+/* ---------- Palabras clave ---------- */
+const STOP = new Set(('a al algo algun alguna algunos ante antes aqui asi aun aunque bajo cada casi como con contra cual cuando cuyo de del desde donde dos durante e el ella ellas ello ellos en entre era eran es esa esas ese eso esos esta estaba estan estar este esto estos fue fueron ha había habia han hasta hay la las le les lo los mas me mi mientras muy ni no nos nosotros o otra otras otro otros para pero poco por porque que quien quienes se sea segun ser si sido sin sobre solo su sus tambien tan tanto te tras tu un una uno unos y ya hoy ayer anos ano dia dias semana mes meses tras tiene tienen hace hacer hizo va van vez veces nuevo nueva nuevos nuevas primer primera ultimo ultima ultimos ultimas video fotos foto en vivo minuto minutos asi todo toda todos todas puede pueden podria será sera dijo dice segun tras hacia mas menos otro cuatro tres cinco seis siete ocho nueve diez dolar tras ademas').split(/\s+/));
+
+function tokens(title) {
+  return norm(title).replace(/[^a-z0-9ñ\s$%]/g, ' ').split(/\s+/).filter(Boolean);
+}
+function computeKeywords(items) {
+  const uni = new Map(), bi = new Map(), seen = new Set();
+  for (const it of items) {
+    const k = norm(it.t);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const tk = tokens(it.t);
+    const ok = tk.map((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w));
+    const u = new Set(), b = new Set();
+    tk.forEach((w, i) => {
+      if (ok[i]) u.add(w);
+      if (ok[i] && ok[i + 1]) b.add(w + ' ' + tk[i + 1]);
+    });
+    u.forEach((w) => uni.set(w, (uni.get(w) || 0) + 1));
+    b.forEach((w) => bi.set(w, (bi.get(w) || 0) + 1));
+  }
+  const cand = [];
+  bi.forEach((c, w) => c >= 2 && cand.push({ w, c, bi: true, score: c * 1.6 }));
+  uni.forEach((c, w) => c >= 2 && cand.push({ w, c, bi: false, score: c }));
+  cand.sort((a, b) => b.score - a.score);
+  const picked = [];
+  for (const x of cand) {
+    if (picked.length >= 22) break;
+    if (!x.bi && picked.some((p) => p.bi && p.w.split(' ').includes(x.w) && p.c >= x.c * 0.7)) continue;
+    if (x.bi && picked.some((p) => !p.bi && x.w.split(' ').includes(p.w) && x.c >= p.c * 0.7)) {
+      picked.splice(picked.findIndex((p) => !p.bi && x.w.split(' ').includes(p.w)), 1);
+    }
+    picked.push(x);
+  }
+  return picked.sort((a, b) => b.c - a.c);
+}
+function renderKeywords() {
+  const el = $('kw');
+  if (!news) { el.innerHTML = ''; return; }
+  const all = PANELS.flatMap(([k]) => news.panels[k] || []);
+  const kws = computeKeywords(all);
+  if (!kws.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<span class="lbl">Temas del momento</span>' +
+    kws.map((k) => `<button class="chip ${kwFilter === k.w ? 'on' : ''}" data-k="${esc(k.w)}">${esc(k.w)}<b>${k.c}</b></button>`).join('') +
+    (kwFilter ? '<button class="clear" id="clearkw">Quitar filtro</button>' : '');
+  el.querySelectorAll('.chip').forEach((b) => b.onclick = () => { kwFilter = kwFilter === b.dataset.k ? null : b.dataset.k; renderKeywords(); renderNews(); });
+  const c = $('clearkw'); if (c) c.onclick = () => { kwFilter = null; renderKeywords(); renderNews(); };
+}
+
+/* ---------- Noticias ---------- */
+function filtered(key) {
+  const items = (news && news.panels[key]) || [];
+  if (!kwFilter) return items;
+  const parts = kwFilter.split(' ');
+  return items.filter((i) => { const n = norm(i.t); return parts.every((p) => n.includes(p)); });
+}
+function renderNews() {
+  $('tabs').innerHTML = PANELS.map(([k, name]) =>
+    `<button class="tab ${k === active ? 'on' : ''}" data-k="${k}">${name}<span>${news ? filtered(k).length : ''}</span></button>`).join('');
+  $('tabs').querySelectorAll('.tab').forEach((b) => b.onclick = () => { active = b.dataset.k; renderNews(); });
+  const items = filtered(active);
+  $('list').innerHTML = items.length
+    ? items.map((i) => `<li><a href="${esc(safeUrl(i.u))}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><span class="meta">${esc(i.s)}${i.d ? ' · ' + ago(i.d) : ''}</span></li>`).join('')
+    : `<li class="empty">${news ? 'Sin titulares para mostrar.' : 'Cargando...'}</li>`;
+}
+function renderStatus() {
+  const el = $('src');
+  if (!news) { el.innerHTML = ''; return; }
+  const bad = news.status.filter((s) => !s.ok);
+  const fb = news.status.filter((s) => s.ok && s.nota);
+  const merr = (market && market.errores) || [];
+  el.innerHTML = `<summary>Estado de fuentes: ${bad.length} sin datos, ${fb.length} con respaldo${merr.length ? ', ' + merr.length + ' error(es) de mercado' : ''}</summary>` +
+    '<table><tr><th>Panel</th><th>Medio</th><th>Titulares</th><th>Detalle</th></tr>' +
+    news.status.map((s) => `<tr><td>${esc(s.panel)}</td><td>${esc(s.medio)}</td><td>${s.n}</td><td class="${s.ok ? '' : 'bad'}">${esc(s.error || s.nota || (s.via === 'google' ? 'Google News' : 'RSS propio'))}</td></tr>`).join('') +
+    merr.map((e) => `<tr><td>mercado</td><td colspan="2"></td><td class="bad">${esc(e)}</td></tr>`).join('') +
+    '</table>';
+}
+
+/* ---------- Carga ---------- */
+async function load() {
+  const btn = $('refresh');
+  btn.disabled = true; btn.textContent = 'Actualizando...';
+  const [n, m] = await Promise.allSettled([
+    fetch('/api/noticias').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    fetch('/api/mercado').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+  ]);
+  if (n.status === 'fulfilled') news = n.value;
+  if (m.status === 'fulfilled') market = m.value;
+  renderMarket(); renderKeywords(); renderNews(); renderStatus();
+  const ok = n.status === 'fulfilled';
+  $('stamp').textContent = ok ? 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Error al actualizar';
+  btn.disabled = false; btn.textContent = 'Actualizar';
+}
+$('refresh').onclick = load;
+$('theme').onclick = () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+};
+renderNews();
+load(); // una carga inicial al abrir; después, solo con el botón
+</script>
+</body>
+</html>
