@@ -30,7 +30,7 @@
   .stamp { color: var(--muted); font-size: 13px; }
   button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 7px 14px; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  button:disabled { opacity: .6; cursor: default; }
+  button:disabled { opacity: .45; cursor: default; }
   button.icon { padding: 7px 10px; }
 
   .market { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 12px; }
@@ -53,7 +53,15 @@
   .tab.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
   .tab span { font-size: 12px; margin-left: 4px; color: var(--muted); }
 
-  ul.list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-top: none; border-radius: 0 0 10px 10px; }
+  .manage { margin: 12px 0; font-size: 13px; color: var(--muted); }
+  .manage .mrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  .manage .chip button.x { border: none; background: none; padding: 0 0 0 6px; color: var(--muted); cursor: pointer; }
+  .addf { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .addf input { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+  .addf input[name="n"] { width: 190px; }
+  .addf input[name="u"] { flex: 1; min-width: 260px; }
+
+  ul.list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
   ul.list li { padding: 10px 14px; border-bottom: 1px solid var(--line); }
   ul.list li:last-child { border-bottom: none; }
   ul.list a { color: var(--text); text-decoration: none; font-weight: 500; }
@@ -62,18 +70,14 @@
   .meta { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
   .empty { padding: 28px 14px; color: var(--muted); text-align: center; }
 
-  .manage { margin-top: 14px; color: var(--muted); font-size: 13px; }
-  .manage .mrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
-  .manage .chip button.x { border: none; background: none; padding: 0 0 0 6px; color: var(--muted); cursor: pointer; }
-  .addf { display: flex; flex-wrap: wrap; gap: 8px; }
-  .addf input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
-  .addf input[name="n"] { width: 200px; }
-  .addf input[name="u"] { flex: 1; min-width: 260px; }
-  button.copy { margin-top: 10px; }
+  .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+  .pager button { min-width: 112px; }
+
   details.src { margin-top: 18px; color: var(--muted); font-size: 13px; }
   details.src summary { cursor: pointer; }
   details.src table { border-collapse: collapse; margin-top: 8px; width: 100%; }
-  details.src td, details.src th { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
+  details.src td, details.src th { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; word-break: break-word; }
+  button.copy { margin-top: 10px; }
   .bad { color: var(--down); }
 </style>
 </head>
@@ -94,8 +98,9 @@
 <main class="wrap">
   <div class="kw" id="kw"></div>
   <nav class="tabs" id="tabs"></nav>
-  <ul class="list" id="list"><li class="empty">Cargando...</li></ul>
   <div class="manage" id="manage"></div>
+  <ul class="list" id="list"><li class="empty">Cargando...</li></ul>
+  <div class="pager" id="pager"></div>
   <details class="src" id="src"></details>
 </main>
 
@@ -107,8 +112,12 @@ const PANELS = [
   ['nuevedejulio', 'Nueve de Julio'],
   ['economia', 'Economía'],
   ['sociedad', 'Sociedad'],
+  ['internacionales', 'Internacionales'],
+  ['judiciales', 'Judiciales'],
+  ['opinion', 'Opinión'],
 ];
-let news = null, market = null, active = 'nacionales', kwFilter = null;
+const PAGE_SIZE = 10;
+let news = null, market = null, active = 'nacionales', kwFilter = null, pages = {};
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -195,11 +204,11 @@ function renderKeywords() {
   el.innerHTML = '<span class="lbl">Temas del momento</span>' +
     kws.map((k) => `<button class="chip ${kwFilter === k.w ? 'on' : ''}" data-k="${esc(k.w)}">${esc(k.w)}<b>${k.c}</b></button>`).join('') +
     (kwFilter ? '<button class="clear" id="clearkw">Quitar filtro</button>' : '');
-  el.querySelectorAll('.chip').forEach((b) => b.onclick = () => { kwFilter = kwFilter === b.dataset.k ? null : b.dataset.k; renderKeywords(); renderNews(); });
-  const c = $('clearkw'); if (c) c.onclick = () => { kwFilter = null; renderKeywords(); renderNews(); };
+  el.querySelectorAll('.chip').forEach((b) => b.onclick = () => { kwFilter = kwFilter === b.dataset.k ? null : b.dataset.k; pages = {}; renderKeywords(); renderNews(); });
+  const c = $('clearkw'); if (c) c.onclick = () => { kwFilter = null; pages = {}; renderKeywords(); renderNews(); };
 }
 
-/* ---------- Noticias ---------- */
+/* ---------- Noticias (10 por página) ---------- */
 function filtered(key) {
   const items = (news && news.panels[key]) || [];
   if (!kwFilter) return items;
@@ -210,10 +219,25 @@ function renderNews() {
   $('tabs').innerHTML = PANELS.map(([k, name]) =>
     `<button class="tab ${k === active ? 'on' : ''}" data-k="${k}">${name}<span>${news ? filtered(k).length : ''}</span></button>`).join('');
   $('tabs').querySelectorAll('.tab').forEach((b) => b.onclick = () => { active = b.dataset.k; renderNews(); renderManage(); });
+
   const items = filtered(active);
-  $('list').innerHTML = items.length
-    ? items.map((i) => `<li><a href="${esc(safeUrl(i.u))}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><span class="meta">${esc(i.s)}${i.d ? ' · ' + ago(i.d) : ''}</span></li>`).join('')
-    : `<li class="empty">${news ? 'Sin titulares para mostrar.' : 'Cargando...'}</li>`;
+  const total = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const p = Math.min(Math.max(pages[active] || 1, 1), total);
+  pages[active] = p;
+  const slice = items.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE);
+
+  let emptyMsg = 'Cargando...';
+  if (news) emptyMsg = news.status.some((s) => s.panel === active) ? 'Sin titulares para mostrar.' : 'Esta pestaña todavía no tiene medios. Agregá uno arriba.';
+  $('list').innerHTML = slice.length
+    ? slice.map((i) => `<li><a href="${esc(safeUrl(i.u))}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><span class="meta">${esc(i.s)}${i.d ? ' · ' + ago(i.d) : ''}</span></li>`).join('')
+    : `<li class="empty">${emptyMsg}</li>`;
+
+  $('pager').innerHTML = items.length > PAGE_SIZE
+    ? `<button id="prev" ${p <= 1 ? 'disabled' : ''}>&#8249; Anterior</button><span>Página ${p} de ${total}</span><button id="next" ${p >= total ? 'disabled' : ''}>Siguiente &#8250;</button>`
+    : '';
+  const prev = $('prev'), next = $('next');
+  if (prev) prev.onclick = () => { pages[active] = p - 1; renderNews(); };
+  if (next) next.onclick = () => { pages[active] = p + 1; renderNews(); };
 }
 function renderStatus() {
   const el = $('src');
@@ -221,7 +245,7 @@ function renderStatus() {
   const bad = news.status.filter((s) => !s.ok);
   const fb = news.status.filter((s) => s.ok && s.via === 'google');
   const merr = (market && market.errores) || [];
-  el.innerHTML = `<summary>Estado de fuentes: ${bad.length} sin datos, ${fb.length} con respaldo${merr.length ? ', ' + merr.length + ' error(es) de mercado' : ''}</summary>` +
+  el.innerHTML = `<summary>Estado de fuentes: ${bad.length} sin datos, ${fb.length} con respaldo de Google${merr.length ? ', ' + merr.length + ' error(es) de mercado' : ''}</summary>` +
     '<table><tr><th>Panel</th><th>Medio</th><th>Titulares</th><th>Detalle</th></tr>' +
     news.status.map((s) => `<tr><td>${esc(s.panel)}</td><td>${esc(s.medio)}</td><td>${s.n}</td><td class="${s.ok ? '' : 'bad'}">${esc(s.detalle)}</td></tr>`).join('') +
     merr.map((e) => `<tr><td>mercado</td><td colspan="2"></td><td class="bad">${esc(e)}</td></tr>`).join('') +
@@ -240,10 +264,12 @@ let extras = loadExtras();
 function renderManage() {
   const list = extras[active] || [];
   $('manage').innerHTML =
-    '<div class="mrow"><span>Medios agregados por vos en esta pestaña:</span>' +
-    (list.length ? list.map((m, i) => `<span class="chip">${esc(m.name)}<button class="x" data-i="${i}" title="Quitar">x</button></span>`).join('') : '<span>ninguno</span>') +
-    '</div><form class="addf" id="addf"><input name="n" placeholder="Nombre del medio" maxlength="40" required>' +
-    '<input name="u" type="url" placeholder="https://sitio.com (o link del RSS)" required><button class="primary" type="submit">Agregar y actualizar</button></form>';
+    '<form class="addf" id="addf"><input name="n" placeholder="Nombre del medio" maxlength="40" required>' +
+    '<input name="u" type="url" placeholder="Dirección de la sección o del RSS (https://...)" required>' +
+    '<button class="primary" type="submit">Agregar medio</button></form>' +
+    (list.length
+      ? '<div class="mrow"><span>Agregados por vos:</span>' + list.map((m, i) => `<span class="chip">${esc(m.name)}<button class="x" data-i="${i}" title="Quitar">x</button></span>`).join('') + '</div>'
+      : '');
   $('manage').querySelectorAll('.x').forEach((b) => b.onclick = () => {
     extras[active].splice(Number(b.dataset.i), 1); saveExtras(); load();
   });
@@ -251,7 +277,7 @@ function renderManage() {
     ev.preventDefault();
     const f = ev.target;
     const name = f.n.value.trim(), url = f.u.value.trim();
-    if (!/^https?:\/\//i.test(url)) return;
+    if (!name || !/^https?:\/\//i.test(url)) return;
     extras[active] = (extras[active] || []).filter((m) => m.url !== url).concat([{ name, url }]).slice(-10);
     saveExtras(); load();
   };
@@ -267,6 +293,7 @@ async function load() {
   ]);
   if (n.status === 'fulfilled') news = n.value;
   if (m.status === 'fulfilled') market = m.value;
+  pages = {};
   renderMarket(); renderKeywords(); renderNews(); renderManage(); renderStatus();
   const ok = n.status === 'fulfilled';
   $('stamp').textContent = ok ? 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Error al actualizar';
